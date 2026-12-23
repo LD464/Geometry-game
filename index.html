@@ -19,6 +19,80 @@ for (const q of bank.flat()) {
     fullAngle:Number(q.q.match(/∠BAC = (\d+)°/)?.[1]) || null,
     partAngle:Number(q.q.match(/∠BAH = (\d+)°/)?.[1]) || null};
 }
+// Ілюстрації до кожного теоретичного запитання і твердження.
+const theoryFigures=[
+  {type:0,variant:0},{type:0,variant:1},null,null,
+  {type:1,variant:0},{type:1,variant:1},null,{type:1,angle:70},
+  {type:2,variant:0},{type:2,variant:1},null,{type:2,external:true}
+];
+const statementFigures=[
+  {type:0,variant:2},{type:1,scalene:true},{type:2,variant:2},
+  {type:0,scalene:true},{type:1,variant:3},{type:2,external:true},
+  {type:0,triple:true},{type:1,triple:true},{type:2,triple:true},
+  {type:0,variant:3},{type:1,angle:60},{type:2,right:true}
+];
+for (const [level, figs] of [[0,theoryFigures],[2,statementFigures]]) {
+  figs.forEach((f,i)=>{if(f && !bank[level][i].fig) bank[level][i].fig={illustration:true,...f};});
+}
+bank[4][10].fig={illustration:true,type:2,equilateral:true};
+bank[4][11].fig={illustration:true,type:0,scalene:true};
+
+function drawIllustration(f) {
+  const colors=['#e04b42','#3478bc','#14836d'];
+  const pt=(x,y)=>({x,y}), addP=(p,q)=>pt(p.x+q.x,p.y+q.y), sub=(p,q)=>pt(p.x-q.x,p.y-q.y);
+  const mul=(p,t)=>pt(p.x*t,p.y*t), norm=p=>Math.hypot(p.x,p.y), unit=p=>mul(p,1/norm(p));
+  const dot=(p,q)=>p.x*q.x+p.y*q.y, mix=(p,q,t)=>addP(p,mul(sub(q,p),t));
+  const path=(p,q,col='#334155',w=2,dash='')=>`<path d="M${p.x} ${p.y} L${q.x} ${q.y}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" ${dash?'stroke-dasharray="'+dash+'"':''}/>`;
+  const label=(p,t,size=16,col='#182340')=>`<text x="${p.x}" y="${p.y}" font-size="${size}" font-weight="600" fill="${col}" text-anchor="middle">${t}</text>`;
+  const tick=(p,q,count,col)=>{
+    const u=unit(sub(q,p)), v=pt(-u.y,u.x), m=mix(p,q,.5);
+    return Array.from({length:count},(_,j)=>{
+      const c=addP(m,mul(u,(j-(count-1)/2)*5));
+      return path(addP(c,mul(v,5)),addP(c,mul(v,-5)),col,1.9);
+    }).join('');
+  };
+  const arc=(v,p,q,r,col)=>{
+    const a=Math.atan2(p.y-v.y,p.x-v.x),b=Math.atan2(q.y-v.y,q.x-v.x);
+    const delta=Math.atan2(Math.sin(b-a),Math.cos(b-a));
+    return `<path d="M${v.x+r*Math.cos(a)} ${v.y+r*Math.sin(a)} A${r} ${r} 0 0 ${delta>0?1:0} ${v.x+r*Math.cos(b)} ${v.y+r*Math.sin(b)}" fill="none" stroke="${col}" stroke-width="1.8"/>`;
+  };
+  let A=pt([130,235,100,250][f.variant||0],53),B=pt(62,205),C=pt(318,205);
+  if(f.scalene) {A=pt(77,61);B=pt(61,205);C=pt(320,205);}
+  if(f.external) {A=pt(55,64);B=pt(120,205);C=pt(320,205);}
+  if(f.triple) {A=pt(133,47);B=pt(65,205);C=pt(317,205);}
+  if(f.right) {A=pt(89,48);B=pt(89,205);C=pt(314,205);}
+  if(f.equilateral) {A=pt(190,205-90*Math.sqrt(3));B=pt(100,205);C=pt(280,205);}
+  if(f.angle){
+    const k=f.angle/2, tilt=12, h=145, tan=a=>Math.tan(a*Math.PI/180);
+    const l=tan(tilt-k),r=tan(tilt+k);
+    A=pt(190-h*(l+r)/2,60); B=pt(A.x+h*l,205); C=pt(A.x+h*r,205);
+  }
+  const vs=[A,B,C];
+  let s=`<svg viewBox="0 0 380 270" role="img" aria-label="Геометричне креслення до завдання"><path d="M${A.x} ${A.y} L${B.x} ${B.y} L${C.x} ${C.y} Z" fill="#eef2ff" stroke="#334155" stroke-width="2.5" stroke-linejoin="round"/>`;
+  for(let i=0;i<(f.triple?3:1);i++){
+    const v=vs[i], p=vs[(i+1)%3],q=vs[(i+2)%3], col=colors[i];
+    let t=f.type===0?.5:f.type===1?norm(sub(p,v))/(norm(sub(p,v))+norm(sub(q,v))):dot(sub(v,p),sub(q,p))/dot(sub(q,p),sub(q,p));
+    const d=mix(p,q,t);
+    if(t<0)s+=path(d,p,'#64748b',1.8,'5 4');
+    if(t>1)s+=path(q,d,'#64748b',1.8,'5 4');
+    s+=path(v,d,col,3);
+    if(f.type===0)s+=tick(p,d,i+1,col)+tick(d,q,i+1,col);
+    if(f.type===1)s+=arc(v,p,d,25,col)+arc(v,d,q,25,col);
+    if(f.type===2){
+      const u=unit(sub(v,d)),w=unit(sub(t>.5?p:q,d)),a=addP(d,mul(u,11)),b=addP(a,mul(w,11)),c=addP(d,mul(w,11));
+      s+=path(a,b,col,1.8)+path(b,c,col,1.8);
+    }
+    if(!f.triple&&!f.right){
+      s+=`<circle cx="${d.x}" cy="${d.y}" r="3" fill="${col}"/>`+label(pt(d.x,d.y+21),'D',16,col);
+    }
+  }
+  for(let i=0;i<3;i++){
+    const p=vs[i];s+=`<circle cx="${p.x}" cy="${p.y}" r="3" fill="#334155"/>`;
+    s+=label(pt(p.x,p.y+(i===0?-11:21)),['A','B','C'][i]);
+  }
+  if(f.angle)s+=label(pt(190,252),`∠BAC = ${f.angle}°`,16);
+  return s+'</svg>';
+}
 function drawLabelled(f) {
   const B0=70, C0=310, base=198;
   let A={x:f.iso?190:125,y:48}, B={x:B0,y:base}, C={x:C0,y:base};
@@ -75,7 +149,7 @@ function drawLabelled(f) {
   return s+'</svg>';
 }
 // Точні геометричні побудови: середина, теорема про бісектрису, ортогональна проєкція.
-function draw(f){if(f.labelled)return drawLabelled(f);let B={x:90,y:205},C={x:290,y:205},A={x:[125,150,65,90,240,315][f.variant%6],y:45+(f.variant%3)*8};if(f.build){A.x=[120,135,150,230,245,260][f.variant%6];}let ab=Math.hypot(A.x-B.x,A.y-B.y),ac=Math.hypot(A.x-C.x,A.y-C.y);let pts=[190,90+200*ab/(ab+ac),A.x];let d=pts[f.type],angle=f.variant%2? -12:12;let s=`<svg viewBox="0 0 380 270" role="img" aria-label="Креслення трикутника"><g transform="rotate(${angle} 190 135)"><path d="M${A.x} ${A.y} L90 205 H290 Z" fill="#eef2ff" stroke="#334155" stroke-width="2.5"/>`;let line=(x1,y1,x2,y2,col='#334155',w=2)=>`<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${col}" stroke-width="${w}" fill="none"/>`;let label=(x,y,t)=>`<text x="${x}" y="${y}" font-size="14" font-weight="600" fill="#182340" text-anchor="middle">${t}</text>`;if(d<90||d>290)s+=line(Math.min(d,90),205,Math.max(d,290),205,'#64748b');s+=label(A.x,A.y-10,'A')+label(90,225,'B')+label(290,225,'C');if(f.build){let wrong=d<190?265:115;let ordered=f.correct===0?[d,wrong]:[wrong,d];ordered.forEach((x,j)=>{s+=line(A.x,A.y,x,205,'#64748b',2)+`<circle cx="${x}" cy="205" r="5" fill="#5145cd"/>`+`<text x="${x}" y="247" font-size="20" font-weight="700" fill="#182340" text-anchor="middle">${['P','Q'][j]}</text>`;});
+function draw(f){if(f.illustration)return drawIllustration(f);if(f.labelled)return drawLabelled(f);let B={x:90,y:205},C={x:290,y:205},A={x:[125,150,65,90,240,315][f.variant%6],y:45+(f.variant%3)*8};if(f.build){A.x=[120,135,150,230,245,260][f.variant%6];}let ab=Math.hypot(A.x-B.x,A.y-B.y),ac=Math.hypot(A.x-C.x,A.y-C.y);let pts=[190,90+200*ab/(ab+ac),A.x];let d=pts[f.type],angle=f.variant%2? -12:12;let s=`<svg viewBox="0 0 380 270" role="img" aria-label="Креслення трикутника"><g transform="rotate(${angle} 190 135)"><path d="M${A.x} ${A.y} L90 205 H290 Z" fill="#eef2ff" stroke="#334155" stroke-width="2.5"/>`;let line=(x1,y1,x2,y2,col='#334155',w=2)=>`<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${col}" stroke-width="${w}" fill="none"/>`;let label=(x,y,t)=>`<text x="${x}" y="${y}" font-size="14" font-weight="600" fill="#182340" text-anchor="middle">${t}</text>`;if(d<90||d>290)s+=line(Math.min(d,90),205,Math.max(d,290),205,'#64748b');s+=label(A.x,A.y-10,'A')+label(90,225,'B')+label(290,225,'C');if(f.build){let wrong=d<190?265:115;let ordered=f.correct===0?[d,wrong]:[wrong,d];ordered.forEach((x,j)=>{s+=line(A.x,A.y,x,205,'#64748b',2)+`<circle cx="${x}" cy="205" r="5" fill="#5145cd"/>`+`<text x="${x}" y="247" font-size="20" font-weight="700" fill="#182340" text-anchor="middle">${['P','Q'][j]}</text>`;});
 }else{s+=line(A.x,A.y,d,205,'#e04b42',3)+label(d,242,'D');}
 if(f.type===0){for(let x of [140,240])s+=line(x,199,x,211);}if(f.type===2){let side=d>=290?-1:1;s+=`<path d="M${d} 193 h${12*side} v12" fill="none" stroke="#334155" stroke-width="2"/>`;}if(f.type===1){let angles=[Math.atan2(205-A.y,90-A.x),Math.atan2(205-A.y,d-A.x),Math.atan2(205-A.y,290-A.x)];for(let j=0;j<2;j++){let a=angles[j],b=angles[j+1],r=28;s+=`<path d="M${A.x+r*Math.cos(a)} ${A.y+r*Math.sin(a)} A${r} ${r} 0 0 0 ${A.x+r*Math.cos(b)} ${A.y+r*Math.sin(b)}" fill="none" stroke="#334155" stroke-width="2"/>`;}}return s+'</g></svg>';}
 let run=[],pos=0,score=0,errors=[],locked=false,reviewing=false,original=0;function screen(id){for(let k of ['start','game','finish'])$(k).classList.toggle('hidden',k!==id)}function start(){run=bank.flatMap(b=>shuffle(b).slice(0,5));pos=score=0;errors=[];reviewing=false;screen('game');render()}function render(){locked=false;let q=run[pos];$('level').textContent=reviewing?'Повторення':`${q.l+1}/5 · ${levels[q.l]}`;$('score').textContent=`★ ${score}`;$('bar').style.width=100*pos/run.length+'%';$('count').textContent=`Завдання ${pos+1} із ${run.length}`;$('question').textContent=q.q;$('drawing').innerHTML=q.fig?draw(q.fig):'';$('choices').replaceChildren();$('feedback').textContent='';$('next').classList.add('hidden');shuffle(q.a.map((a,i)=>({a,i}))).forEach(({a,i})=>{let b=document.createElement('button');b.textContent=a;b.dataset.index=i;b.onclick=()=>answer(i);$('choices').append(b)})}function answer(i){if(locked)return;locked=true;let q=run[pos],ok=i===q.c;if(ok)score++;else errors.push(q);for(let b of $('choices').children){b.disabled=true;if(+b.dataset.index===q.c)b.classList.add('good');else if(+b.dataset.index===i)b.classList.add('bad')}$('score').textContent=`★ ${score}`;$('feedback').textContent=(ok?'✓ Правильно! ':'✗ Правильна відповідь: '+q.a[q.c]+'. ')+q.why;$('bar').style.width=100*(pos+1)/run.length+'%';$('next').textContent=pos===run.length-1?'Результат':'Далі';$('next').classList.remove('hidden')}function finish(){screen('finish');if(!reviewing)original=score;$('result').textContent=score===run.length?'🏆 Майстер трикутників!':score/run.length>=.7?'🌟 Чудова робота!':'💪 Продовжуй тренуватися!';$('detail').textContent=`Основна гра: ${original} із 25. Орієнтовний бал: ${Math.round(original*12/25)} із 12.`;$('reviewResult').textContent=reviewing?`Повторення: ${score} із ${run.length}.`:`Помилок: ${errors.length}.`;$('review').classList.toggle('hidden',!errors.length)}$('begin').onclick=start;$('restart').onclick=start;$('next').onclick=()=>{if(++pos===run.length)finish();else render()};$('review').onclick=()=>{run=shuffle(errors);errors=[];pos=score=0;reviewing=true;screen('game');render()};
